@@ -38,7 +38,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <p className="eyebrow">{ROLE_LABELS[profile.role]}</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">أهلاً {profile.fullName ?? ""}</h1>
           <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
-            {profile.phone ? formatSaudiMobile(profile.phone) : profile.email}
+            {profile.phone ? formatSaudiMobile(profile.phone) : (profile.email ?? (profile.isGuest ? "حساب زائر" : ""))}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -50,6 +50,16 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <SignOutButton />
         </div>
       </div>
+
+      {profile.isGuest ? (
+        <div role="note" className="mt-6 rounded-xl border border-warning/30 bg-warning/10 px-4 py-3 text-sm leading-7">
+          <p className="font-semibold">أنت تستخدم حساب زائر</p>
+          <p className="text-muted-foreground">
+            مشاريعك محفوظة ومرتبطة بهذا المتصفح. إن سجّلت الخروج أو مسحت بيانات المتصفح فلن تتمكن من العودة إليها. سيتاح
+            قريباً ربط حسابك ببريدك أو جوالك لحفظه بشكل دائم.
+          </p>
+        </div>
+      ) : null}
 
       <section className="mt-10">
         <div className="flex items-center justify-between gap-4">

@@ -5,22 +5,22 @@ import { Mail, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import type { AuthMethod } from "@/lib/auth/methods";
+import type { CredentialMethod } from "@/lib/auth/methods";
 import { cn } from "@/lib/utils";
 import { formatSaudiMobile } from "@/lib/validation/phone";
 import { authStep, type AuthFormState } from "./actions";
 
-const METHOD_LABELS: Record<AuthMethod, { label: string; icon: typeof Mail }> = {
+const METHOD_LABELS: Record<CredentialMethod, { label: string; icon: typeof Mail }> = {
   phone: { label: "رقم الجوال", icon: Smartphone },
   email: { label: "البريد الإلكتروني", icon: Mail },
 };
 
-export function LoginForm({ next, methods }: { next: string; methods: AuthMethod[] }) {
+export function LoginForm({ next, methods }: { next: string; methods: CredentialMethod[] }) {
   const [state, action, pending] = useActionState<AuthFormState, FormData>(authStep, {
     step: "request",
     channel: methods[0],
   });
-  const [selected, setSelected] = useState<AuthMethod>(methods[0]);
+  const [selected, setSelected] = useState<CredentialMethod>(methods[0]);
   // بعد أي رد من الخادم نعرض القناة التي أرسلها
   const channel = state.error || state.step === "verify" ? state.channel : selected;
 

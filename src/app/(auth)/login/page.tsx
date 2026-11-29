@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { SetupNotice } from "@/components/feedback/setup-notice";
 import { Button } from "@/components/ui/button";
 import { LoginForm } from "@/features/auth/login-form";
-import { getAuthMethods } from "@/lib/auth/methods";
+import { credentialMethods, getAuthMethods } from "@/lib/auth/methods";
+import { GuestLogin } from "@/features/auth/guest-login";
 import { devLogin } from "@/features/auth/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -22,7 +23,16 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
 
   const configured = isSupabaseConfigured();
   const methods = getAuthMethods();
-  const methodsText = methods.includes("phone") && methods.includes("email") ? "برقم جوالك أو بريدك" : methods[0] === "email" ? "ببريدك الإلكتروني" : "برقم جوالك";
+  const allowGuest = methods.includes("guest");
+  const credentials = credentialMethods(methods);
+  const methodsText =
+    credentials.length === 0
+      ? "كزائر"
+      : credentials.includes("phone") && credentials.includes("email")
+        ? "برقم جوالك أو بريدك"
+        : credentials[0] === "email"
+          ? "ببريدك الإلكتروني"
+          : "برقم جوالك";
   const devLoginEnabled = configured && isDevLoginEnabled();
 
   return (
@@ -47,7 +57,17 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       ) : null}
 
       {configured ? (
-        <LoginForm next={next} methods={methods} />
+        <div className="flex flex-col gap-6">
+          {allowGuest ? <GuestLogin next={next} primary /> : null}
+          {allowGuest && credentials.length > 0 ? (
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              لديك حساب؟
+              <span className="h-px flex-1 bg-border" />
+            </div>
+          ) : null}
+          {credentials.length > 0 ? <LoginForm next={next} methods={credentials} /> : null}
+        </div>
       ) : (
         <SetupNotice title="خدمة الدخول غير مفعلة بعد">
           يلزم ربط المشروع بـ Supabase وتفعيل الدخول برقم الجوال ومزود الرسائل. راجع قسم «إعداد Supabase» في README.

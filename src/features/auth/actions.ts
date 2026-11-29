@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { isDevLoginEnabled } from "@/lib/env.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { getAuthMethods, type AuthMethod } from "@/lib/auth/methods";
+import { credentialMethods, getAuthMethods, type CredentialMethod } from "@/lib/auth/methods";
 import { postLoginPath } from "@/lib/auth/post-login";
 import { mapAuthError } from "./auth-errors";
 import { isSupabaseConfigured, publicEnv } from "@/lib/env";
@@ -12,7 +12,7 @@ import { emailSchema, otpSchema, profileCompletionSchema, safeNextPath, saudiMob
 import { fieldErrorsFrom, formValues, type FormValues } from "@/lib/forms";
 import { APP_ROLES, homePathForRole, type AppRole } from "@/types/roles";
 
-export type AuthChannel = AuthMethod;
+export type AuthChannel = CredentialMethod;
 
 export type AuthFormState = {
   step: "request" | "verify";
@@ -28,9 +28,13 @@ export type AuthFormState = {
 const NOT_CONFIGURED = "خدمة الدخول غير مفعلة بعد: يلزم إعداد Supabase (راجع README).";
 
 
+function defaultChannel(): AuthChannel {
+  return credentialMethods(getAuthMethods())[0] ?? "email";
+}
+
 function readChannel(formData: FormData): AuthChannel | null {
   const channel = String(formData.get("channel") ?? "");
-  const allowed = getAuthMethods();
+  const allowed = credentialMethods(getAuthMethods());
   return allowed.includes(channel as AuthChannel) ? (channel as AuthChannel) : null;
 }
 
@@ -48,7 +52,7 @@ function confirmUrl(next: string): string {
 
 /** الخطوة 1: إرسال رمز التحقق إلى الجوال أو البريد */
 export async function requestOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
-  const channel = readChannel(formData) ?? getAuthMethods()[0];
+  const channel = readChannel(formData) ?? defaultChannel();
   if (!isSupabaseConfigured()) return { step: "request", channel, error: NOT_CONFIGURED };
   if (!readChannel(formData)) return { step: "request", channel, error: "طريقة الدخول غير متاحة." };
 
@@ -84,7 +88,7 @@ export async function requestOtp(_prev: AuthFormState, formData: FormData): Prom
 /** الخطوة 2: التحقق من الرمز وإنشاء الجلسة */
 export async function verifyOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const channel = readChannel(formData);
-  if (!channel) return { step: "request", channel: getAuthMethods()[0], error: "طريقة الدخول غير متاحة." };
+  if (!channel) return { step: "request", channel: defaultChannel(), error: "طريقة الدخول غير متاحة." };
   if (!isSupabaseConfigured()) return { step: "request", channel, error: NOT_CONFIGURED };
 
   const id = parseIdentifier(channel, String(formData.get("identifier") ?? ""));
@@ -140,6 +144,30 @@ export async function completeProfile(_prev: ProfileFormState, formData: FormDat
   if (error) return { error: "تعذر حفظ البيانات. حاول مرة أخرى.", values: formValues(formData) };
 
   await redirectAfterLogin(userId, safeNextPath(formData.get("next")));
+  return {};
+}
+
+export type GuestFormState = { error?: string };
+
+/**
+ * الدخول كزائر: جلسة حقيقية دون بريد أو جوال (Supabase Anonymous Sign-in).
+ * الزائر عميل عادي تحكمه نفس صلاحيات RLS، ويمكن ربط حسابه ببريد أو جوال لاحقاً.
+ */
+export async function guestLogin(_prev: GuestFormState, formData: FormData): Promise<GuestFormState> {
+  if (!getAuthMethods().includes("guest")) return { error: "الدخول كزائر غير متاح حالياً." };
+  if (!isSupabaseConfigured()) return { error: NOT_CONFIGURED };
+
+  const supabase = await createClient();
+  const { data, error } = await supabase.auth.signInAnonymously();
+  if (error || !data.user) {
+    const m = `${error?.message ?? ""} ${error?.code ?? ""}`.toLowerCase();
+    if (m.includes("anonymous") && m.includes("disabled")) {
+      return { error: "الدخول كزائر غير مفعّل في إعدادات Supabase بعد." };
+    }
+    return { error: mapAuthError(error?.message, error?.code, "email") };
+  }
+
+  await redirectAfterLogin(data.user.id, safeNextPath(formData.get("next")));
   return {};
 }
 

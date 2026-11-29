@@ -16,6 +16,8 @@ export type CurrentProfile = {
   role: AppRole;
   isActive: boolean;
   hasConsent: boolean;
+  /** حساب زائر (دخول مجهول) لم يُربط ببريد أو جوال بعد */
+  isGuest: boolean;
 };
 
 /** المستخدم الحالي وملفه (مخزّن مؤقتاً لكل طلب). يعيد null لغير المسجل. */
@@ -44,6 +46,7 @@ export const getCurrentProfile = cache(async (): Promise<CurrentProfile | null> 
     role: data.role as AppRole,
     isActive: data.is_active,
     hasConsent: Boolean(data.data_processing_consent_at),
+    isGuest: claimsData?.claims?.is_anonymous === true,
   };
 });
 
