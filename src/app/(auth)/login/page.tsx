@@ -32,6 +32,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <p className="mt-2 text-muted-foreground">ادخل {methodsText} لحفظ مشاريعك ومتابعة طلباتك. لا حاجة لكلمة مرور.</p>
       </div>
 
+      {params.error === "link" || params.error === "link_device" ? (
+        <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          {params.error === "link_device"
+            ? "افتح رابط الدخول من الجهاز والمتصفح نفسه الذي طلبته منه، أو اطلب رابطاً جديداً."
+            : "رابط الدخول غير صالح أو انتهت صلاحيته. اطلب رابطاً جديداً."}
+        </p>
+      ) : null}
+
       {params.error === "inactive" ? (
         <p role="alert" className="rounded-lg bg-destructive/10 px-4 py-3 text-sm text-destructive">
           هذا الحساب موقوف. تواصل مع الدعم.

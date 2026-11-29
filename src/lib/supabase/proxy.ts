@@ -16,6 +16,14 @@ export function isProtectedPath(pathname: string): boolean {
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });
 
+  // إن أعاد Supabase رابط الدخول إلى عنوان الموقع الرئيسي (عند عدم السماح بمسار التأكيد)
+  // نحوّله إلى مسار التأكيد ليكتمل الدخول.
+  if (request.nextUrl.pathname === "/" && request.nextUrl.searchParams.has("code")) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/auth/confirm";
+    return NextResponse.redirect(url);
+  }
+
   if (!isSupabaseConfigured()) {
     // بدون إعداد Supabase: الصفحات المحمية تعرض رسالة الإعداد بنفسها.
     return response;

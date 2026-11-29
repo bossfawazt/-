@@ -24,6 +24,10 @@ export function LoginForm({ next, methods }: { next: string; methods: AuthMethod
   // بعد أي رد من الخادم نعرض القناة التي أرسلها
   const channel = state.error || state.step === "verify" ? state.channel : selected;
 
+  if (state.step === "verify" && state.identifier && state.channel === "email") {
+    return <EmailSentStep state={state} action={action} pending={pending} next={next} />;
+  }
+
   if (state.step === "verify" && state.identifier) {
     const shown = state.channel === "phone" ? formatSaudiMobile(state.identifier) : state.identifier;
     return (
@@ -130,6 +134,74 @@ export function LoginForm({ next, methods }: { next: string; methods: AuthMethod
         <Button type="submit" size="lg" loading={pending}>
           إرسال رمز التحقق
         </Button>
+      </form>
+    </div>
+  );
+}
+
+/** بعد إرسال البريد: الرابط هو الطريق الأساسي، والرمز خيار إن احتوت الرسالة عليه */
+function EmailSentStep({
+  state,
+  action,
+  pending,
+  next,
+}: {
+  state: AuthFormState;
+  action: (formData: FormData) => void;
+  pending: boolean;
+  next: string;
+}) {
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card p-6 text-center">
+        <span className="grid size-12 place-items-center rounded-xl bg-[var(--green-tint)] text-primary">
+          <Mail className="size-6" aria-hidden />
+        </span>
+        <p className="font-semibold">تحقق من بريدك</p>
+        <p className="text-sm text-muted-foreground">
+          أرسلنا رابط الدخول إلى{" "}
+          <span dir="ltr" className="font-medium text-foreground">
+            {state.identifier}
+          </span>
+        </p>
+        <p className="text-xs leading-6 text-muted-foreground">
+          افتح الرابط من هذا الجهاز والمتصفح نفسه. إن لم تجد الرسالة فتحقق من مجلد الرسائل غير المرغوبة.
+        </p>
+      </div>
+
+      <details className="group rounded-xl border border-border px-4 [&_summary::-webkit-details-marker]:hidden" open={Boolean(state.error)}>
+        <summary className="flex min-h-12 cursor-pointer list-none items-center text-sm font-medium text-primary">
+          وصلك رمز من أرقام بدل الرابط؟
+        </summary>
+        <form action={action} className="flex flex-col gap-4 pb-4">
+          <input type="hidden" name="intent" value="verify" />
+          <input type="hidden" name="channel" value="email" />
+          <input type="hidden" name="identifier" value={state.identifier} />
+          <input type="hidden" name="next" value={next} />
+          <Field id="token" label="رمز التحقق" error={state.error}>
+            <Input
+              name="token"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={10}
+              dir="ltr"
+              className="h-14 text-center text-2xl tracking-[0.4em]"
+            />
+          </Field>
+          <Button type="submit" loading={pending}>
+            تأكيد الدخول
+          </Button>
+        </form>
+      </details>
+
+      <form action={action}>
+        <input type="hidden" name="intent" value="request" />
+        <input type="hidden" name="channel" value="email" />
+        <input type="hidden" name="identifier" value={state.identifier} />
+        <input type="hidden" name="next" value={next} />
+        <button type="submit" className="w-full text-sm font-medium text-primary underline-offset-4 hover:underline">
+          إعادة إرسال الرابط
+        </button>
       </form>
     </div>
   );

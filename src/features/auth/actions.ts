@@ -1,11 +1,12 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { isSupabaseConfigured } from "@/lib/env";
 import { isDevLoginEnabled } from "@/lib/env.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthMethods, type AuthMethod } from "@/lib/auth/methods";
+import { postLoginPath } from "@/lib/auth/post-login";
+import { isSupabaseConfigured, publicEnv } from "@/lib/env";
 import { emailSchema, otpSchema, profileCompletionSchema, safeNextPath, saudiMobileSchema } from "@/lib/validation/schemas";
 import { fieldErrorsFrom, formValues, type FormValues } from "@/lib/forms";
 import { APP_ROLES, homePathForRole, type AppRole } from "@/types/roles";
@@ -54,6 +55,12 @@ function parseIdentifier(channel: AuthChannel, raw: string): { ok: true; value: 
   return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues[0]?.message ?? "قيمة غير صحيحة" };
 }
 
+function confirmUrl(next: string): string {
+  const url = new URL("/auth/confirm", publicEnv.siteUrl);
+  if (next) url.searchParams.set("next", next);
+  return url.toString();
+}
+
 /** الخطوة 1: إرسال رمز التحقق إلى الجوال أو البريد */
 export async function requestOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
   const channel = readChannel(formData) ?? getAuthMethods()[0];
@@ -68,14 +75,24 @@ export async function requestOtp(_prev: AuthFormState, formData: FormData): Prom
   const { error } =
     channel === "phone"
       ? await supabase.auth.signInWithOtp({ phone: id.value, options: { channel: "sms" } })
-      : await supabase.auth.signInWithOtp({ email: id.value, options: { shouldCreateUser: true } });
+      : await supabase.auth.signInWithOtp({
+          email: id.value,
+          options: {
+            shouldCreateUser: true,
+            // رسالة Supabase الافتراضية تحمل رابط دخول يعود إلى هذا المسار
+            emailRedirectTo: confirmUrl(safeNextPath(formData.get("next"))),
+          },
+        });
   if (error) return { step: "request", channel, raw, error: mapAuthError(error.message, error.code, channel) };
 
   return {
     step: "verify",
     channel,
     identifier: id.value,
-    info: channel === "phone" ? "أرسلنا رمز التحقق إلى جوالك." : "أرسلنا رمز التحقق إلى بريدك. تحقق أيضاً من مجلد الرسائل غير المرغوبة.",
+    info:
+      channel === "phone"
+        ? "أرسلنا رمز التحقق إلى جوالك."
+        : "أرسلنا رابط الدخول إلى بريدك. افتحه من هذا الجهاز والمتصفح نفسه. تحقق أيضاً من مجلد الرسائل غير المرغوبة.",
   };
 }
 
@@ -104,18 +121,7 @@ export async function verifyOtp(_prev: AuthFormState, formData: FormData): Promi
 }
 
 async function redirectAfterLogin(userId: string, next: string): Promise<never> {
-  const supabase = await createClient();
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("role, full_name, data_processing_consent_at")
-    .eq("id", userId)
-    .maybeSingle();
-
-  // إكمال الملف والموافقة على معالجة البيانات قبل أي استخدام
-  if (!profile?.full_name || !profile.data_processing_consent_at) {
-    redirect(`/account/complete-profile${next ? `?next=${encodeURIComponent(next)}` : ""}`);
-  }
-  redirect(next || homePathForRole(profile.role as AppRole));
+  redirect(await postLoginPath(userId, next));
 }
 
 export type ProfileFormState = { error?: string; fieldErrors?: Record<string, string>; values?: FormValues };
