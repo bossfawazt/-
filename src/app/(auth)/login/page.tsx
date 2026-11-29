@@ -25,14 +25,14 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const methods = getAuthMethods();
   const allowGuest = methods.includes("guest");
   const credentials = credentialMethods(methods);
+  const credentialText =
+    credentials.includes("phone") && credentials.includes("email")
+      ? "برقم جوالك أو بريدك"
+      : credentials[0] === "email"
+        ? "ببريدك الإلكتروني"
+        : "برقم جوالك";
   const methodsText =
-    credentials.length === 0
-      ? "كزائر"
-      : credentials.includes("phone") && credentials.includes("email")
-        ? "برقم جوالك أو بريدك"
-        : credentials[0] === "email"
-          ? "ببريدك الإلكتروني"
-          : "برقم جوالك";
+    credentials.length === 0 ? "كزائر" : allowGuest ? `كزائر أو ${credentialText}` : credentialText;
   const devLoginEnabled = configured && isDevLoginEnabled();
 
   return (

@@ -117,7 +117,7 @@ export function LoginForm({ next, methods }: { next: string; methods: Credential
             />
           </Field>
         ) : (
-          <Field id="identifier" label="البريد الإلكتروني" hint="سنرسل لك رمز تحقق على بريدك" error={state.error}>
+          <Field id="identifier" label="البريد الإلكتروني" hint="سنرسل لك رابط دخول على بريدك" error={state.error}>
             <Input
               name="identifier"
               type="email"
@@ -132,7 +132,7 @@ export function LoginForm({ next, methods }: { next: string; methods: Credential
           </Field>
         )}
         <Button type="submit" size="lg" loading={pending}>
-          إرسال رمز التحقق
+          {channel === "email" ? "إرسال رابط الدخول" : "إرسال رمز التحقق"}
         </Button>
       </form>
     </div>
