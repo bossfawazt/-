@@ -31,3 +31,16 @@ export const WIZARD_STEPS = [
   "التصور بالذكاء الاصطناعي",
   "ملخص الطلب",
 ] as const;
+
+/** مسار كل خطوة في المعالج (الخطوات غير المنفذة بعد تعيد null) */
+export function stepHref(projectId: string, step: number): string | null {
+  const base = `/account/projects/${projectId}`;
+  switch (step) {
+    case 2:
+      return `${base}/photos`;
+    case 3:
+      return `${base}/measurements`;
+    default:
+      return null;
+  }
+}

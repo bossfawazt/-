@@ -41,5 +41,5 @@ export async function createProject(_prev: ProjectFormState, formData: FormData)
     .single();
   if (error || !data) return { error: "تعذر إنشاء المشروع. حاول مرة أخرى.", values: formValues(formData) };
 
-  redirect(`/account/projects/${data.id}?created=1`);
+  redirect(`/account/projects/${data.id}/photos`);
 }
