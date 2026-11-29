@@ -65,14 +65,20 @@ pnpm dev                          # http://localhost:3000
    ```
    ملف `supabase/seed.sql` (بيانات الاختبار) **لا يُرفع** مع `db push`، فهو للبيئة المحلية فقط.
 3. من **Project Settings → API Keys** انسخ `URL` والمفتاح العام (publishable) والمفتاح السري (secret) إلى متغيرات البيئة.
-4. **الدخول بالجوال:** من **Authentication → Sign In / Providers → Phone** فعّل Phone واختر مزود الرسائل (Twilio أو Vonage أو MessageBird أو Textlocal). لاستخدام مزود سعودي غير مدرج، استخدم **Send SMS Hook** في Supabase لتوجيه الرسائل إلى مزودك. تأكد من موافقة المزود على إرسال رسائل التحقق لأرقام السعودية (تسجيل اسم المرسل لدى الجهات المختصة).
-5. من **Authentication → URL Configuration** اضبط `Site URL` على نطاق الموقع.
-6. أنشئ أول مدير **قبل** أن يسجل دخوله، بتنفيذ هذا في **SQL Editor** (الرقم بصيغة 9665XXXXXXXX دون +):
+4. **طرق الدخول:** يحددها المتغير `NEXT_PUBLIC_AUTH_METHODS` (`email` أو `phone` أو `phone,email`) دون تعديل الكود، ثم أعد النشر.
+   - **بالبريد (المفعّل حالياً):** خدمة البريد المدمجة في Supabase مجانية لكنها ترسل لأعضاء فريق المنظمة في Supabase فقط وبعدد محدود في الساعة. لفتحه للعملاء اربط SMTP خارجياً (مثل Brevo أو Resend) من Authentication ← Emails ← SMTP Settings.
+   - **قوالب البريد:** في Authentication ← Emails انسخ محتوى `supabase/templates/otp-code.html` إلى قالبي **Magic Link** و**Confirm signup**، واجعل العنوان «رمز الدخول إلى معمار المنزل». القالب يعرض الرمز `{{ .Token }}` الذي يدخله المستخدم في الموقع.
+5. **الدخول بالجوال:** من **Authentication → Sign In / Providers → Phone** فعّل Phone واختر مزود الرسائل (Twilio أو Vonage أو MessageBird أو Textlocal). لاستخدام مزود سعودي غير مدرج، استخدم **Send SMS Hook** في Supabase لتوجيه الرسائل إلى مزودك. تأكد من موافقة المزود على إرسال رسائل التحقق لأرقام السعودية (تسجيل اسم المرسل لدى الجهات المختصة).
+6. من **Authentication → URL Configuration** اضبط `Site URL` على نطاق الموقع.
+7. أنشئ أول مدير **قبل** أن يسجل دخوله، بتنفيذ هذا في **SQL Editor** (الرقم بصيغة 9665XXXXXXXX دون +):
    ```sql
    insert into private.pending_role_grants (phone, role, note)
    values ('9665XXXXXXXX', 'admin', 'المدير الأول');
+   -- أو بالبريد (بأحرف صغيرة):
+   insert into private.pending_role_grants (email, role, note)
+   values ('name@example.com', 'admin', 'المدير الأول');
    ```
-   عند أول دخول بهذا الرقم يُنشأ حسابه مديراً تلقائياً ويُسجل ذلك في سجل العمليات. المنح يُستهلك مرة واحدة، وأي رقم آخر يبدأ عميلاً.
+   عند أول دخول بهذا الرقم أو البريد يُنشأ حسابه مديراً تلقائياً ويُسجل ذلك في سجل العمليات. المنح يُستهلك مرة واحدة، وأي رقم آخر يبدأ عميلاً.
    إن كان صاحب الرقم مسجلاً من قبل، استخدم بدلاً من ذلك:
    ```sql
    update public.profiles set role = 'admin' where phone = '9665XXXXXXXX';

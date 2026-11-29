@@ -18,7 +18,16 @@ export const otpSchema = z
   .string()
   .trim()
   .transform((v) => toLatinDigits(v))
-  .pipe(z.string().regex(/^\d{6}$/, "رمز التحقق مكوّن من 6 أرقام"));
+  // الجوال 6 أرقام؛ رمز البريد في Supabase قد يكون حتى 10 أرقام حسب إعداد المشروع
+  .pipe(z.string().regex(/^\d{6,10}$/, "أدخل رمز التحقق كاملاً (6 أرقام أو أكثر)"));
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1, "أدخل البريد الإلكتروني")
+  .max(160, "البريد الإلكتروني طويل جداً")
+  .pipe(z.email("أدخل بريداً إلكترونياً صحيحاً"));
 
 export const safeNextPath = (value: unknown): string => {
   // يمنع إعادة التوجيه لمواقع خارجية (open redirect)

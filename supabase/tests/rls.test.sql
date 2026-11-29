@@ -249,4 +249,16 @@ exception when insufficient_privilege then raise notice 'ok: جدول المنح
 end $$;
 rollback;
 
+-- منح الدور بالبريد
+insert into private.pending_role_grants (email, role) values ('owner@example.com', 'admin');
+insert into auth.users (id, email) values ('aaaaaaaa-1111-4111-8111-111111111111', 'Owner@Example.com');
+select pg_temp.assert((select role = 'admin' from public.profiles where id = 'aaaaaaaa-1111-4111-8111-111111111111'), 'البريد الممنوح مسبقاً يصبح مديراً (دون حساسية لحالة الأحرف)');
+insert into auth.users (id, email) values ('bbbbbbbb-1111-4111-8111-111111111111', 'other@example.com');
+select pg_temp.assert((select role = 'customer' from public.profiles where id = 'bbbbbbbb-1111-4111-8111-111111111111'), 'أي بريد آخر يبقى عميلاً');
+do $$ begin
+  insert into private.pending_role_grants (phone, email, role) values ('966533333333', 'x@example.com', 'admin');
+  raise exception 'فشل الاختبار: منح بمعرّفين';
+exception when check_violation then raise notice 'ok: المنح يحمل معرّفاً واحداً فقط';
+end $$;
+
 select 'كل اختبارات RLS نجحت' as result;

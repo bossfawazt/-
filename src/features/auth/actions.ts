@@ -5,60 +5,102 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { isDevLoginEnabled } from "@/lib/env.server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { otpSchema, profileCompletionSchema, safeNextPath, saudiMobileSchema } from "@/lib/validation/schemas";
+import { getAuthMethods, type AuthMethod } from "@/lib/auth/methods";
+import { emailSchema, otpSchema, profileCompletionSchema, safeNextPath, saudiMobileSchema } from "@/lib/validation/schemas";
 import { fieldErrorsFrom, formValues, type FormValues } from "@/lib/forms";
 import { APP_ROLES, homePathForRole, type AppRole } from "@/types/roles";
 
+export type AuthChannel = AuthMethod;
+
 export type AuthFormState = {
-  step: "phone" | "otp";
-  phone?: string;
-  rawPhone?: string;
+  step: "request" | "verify";
+  channel: AuthChannel;
+  /** القيمة المعتمدة بعد التحقق: رقم بصيغة دولية أو بريد بأحرف صغيرة */
+  identifier?: string;
+  /** ما كتبه المستخدم كما هو، ليُعاد عرضه عند الخطأ */
+  raw?: string;
   error?: string;
   info?: string;
 };
 
 const NOT_CONFIGURED = "خدمة الدخول غير مفعلة بعد: يلزم إعداد Supabase (راجع README).";
 
-function mapAuthError(message: string | undefined): string {
-  const m = (message ?? "").toLowerCase();
+function mapAuthError(message: string | undefined, code: string | undefined, channel: AuthChannel): string {
+  const m = `${message ?? ""} ${code ?? ""}`.toLowerCase();
   if (m.includes("rate") || m.includes("security purposes")) return "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.";
   if (m.includes("expired") || m.includes("invalid")) return "رمز التحقق غير صحيح أو منتهي الصلاحية.";
-  if (m.includes("sms") || m.includes("provider") || m.includes("phone")) {
+  if (m.includes("not_authorized") || m.includes("not authorized")) {
+    return "خدمة البريد الحالية ترسل لحسابات فريق الإدارة فقط. سيتاح الدخول بالبريد للجميع قريباً.";
+  }
+  if (m.includes("signup") && m.includes("disabled")) return "إنشاء الحسابات بهذه الطريقة غير متاح حالياً.";
+  if (channel === "phone" && (m.includes("sms") || m.includes("provider") || m.includes("phone"))) {
     return "تعذر إرسال الرسالة. مزود الرسائل النصية غير مضبوط بعد أو الرقم غير مدعوم.";
+  }
+  if (channel === "email" && (m.includes("email") || m.includes("smtp") || m.includes("provider"))) {
+    return "تعذر إرسال البريد. خدمة البريد غير مضبوطة بعد أو العنوان غير مدعوم.";
   }
   return "حدث خطأ غير متوقع. حاول مرة أخرى.";
 }
 
-/** الخطوة 1: إرسال رمز التحقق إلى الجوال */
-export async function requestOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
-  if (!isSupabaseConfigured()) return { step: "phone", error: NOT_CONFIGURED };
+function readChannel(formData: FormData): AuthChannel | null {
+  const channel = String(formData.get("channel") ?? "");
+  const allowed = getAuthMethods();
+  return allowed.includes(channel as AuthChannel) ? (channel as AuthChannel) : null;
+}
 
-  const rawPhone = String(formData.get("phone") ?? "").slice(0, 20);
-  const parsed = saudiMobileSchema.safeParse(rawPhone);
-  if (!parsed.success) return { step: "phone", rawPhone, error: parsed.error.issues[0]?.message };
+/** يتحقق من المُعرّف حسب القناة ويعيد القيمة المعتمدة أو رسالة الخطأ */
+function parseIdentifier(channel: AuthChannel, raw: string): { ok: true; value: string } | { ok: false; error: string } {
+  const parsed = channel === "phone" ? saudiMobileSchema.safeParse(raw) : emailSchema.safeParse(raw);
+  return parsed.success ? { ok: true, value: parsed.data } : { ok: false, error: parsed.error.issues[0]?.message ?? "قيمة غير صحيحة" };
+}
+
+/** الخطوة 1: إرسال رمز التحقق إلى الجوال أو البريد */
+export async function requestOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
+  const channel = readChannel(formData) ?? getAuthMethods()[0];
+  if (!isSupabaseConfigured()) return { step: "request", channel, error: NOT_CONFIGURED };
+  if (!readChannel(formData)) return { step: "request", channel, error: "طريقة الدخول غير متاحة." };
+
+  const raw = String(formData.get("identifier") ?? "").slice(0, 160);
+  const id = parseIdentifier(channel, raw);
+  if (!id.ok) return { step: "request", channel, raw, error: id.error };
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.signInWithOtp({ phone: parsed.data, options: { channel: "sms" } });
-  if (error) return { step: "phone", rawPhone, error: mapAuthError(error.message) };
+  const { error } =
+    channel === "phone"
+      ? await supabase.auth.signInWithOtp({ phone: id.value, options: { channel: "sms" } })
+      : await supabase.auth.signInWithOtp({ email: id.value, options: { shouldCreateUser: true } });
+  if (error) return { step: "request", channel, raw, error: mapAuthError(error.message, error.code, channel) };
 
-  return { step: "otp", phone: parsed.data, info: "أرسلنا رمز التحقق إلى جوالك." };
+  return {
+    step: "verify",
+    channel,
+    identifier: id.value,
+    info: channel === "phone" ? "أرسلنا رمز التحقق إلى جوالك." : "أرسلنا رمز التحقق إلى بريدك. تحقق أيضاً من مجلد الرسائل غير المرغوبة.",
+  };
 }
 
 /** الخطوة 2: التحقق من الرمز وإنشاء الجلسة */
 export async function verifyOtp(_prev: AuthFormState, formData: FormData): Promise<AuthFormState> {
-  if (!isSupabaseConfigured()) return { step: "phone", error: NOT_CONFIGURED };
+  const channel = readChannel(formData);
+  if (!channel) return { step: "request", channel: getAuthMethods()[0], error: "طريقة الدخول غير متاحة." };
+  if (!isSupabaseConfigured()) return { step: "request", channel, error: NOT_CONFIGURED };
 
-  const phone = saudiMobileSchema.safeParse(formData.get("phone"));
-  if (!phone.success) return { step: "phone", error: "أعد إدخال رقم الجوال." };
+  const id = parseIdentifier(channel, String(formData.get("identifier") ?? ""));
+  if (!id.ok) return { step: "request", channel, error: channel === "phone" ? "أعد إدخال رقم الجوال." : "أعد إدخال البريد الإلكتروني." };
   const token = otpSchema.safeParse(formData.get("token"));
-  if (!token.success) return { step: "otp", phone: phone.data, error: token.error.issues[0]?.message };
+  if (!token.success) return { step: "verify", channel, identifier: id.value, error: token.error.issues[0]?.message };
 
   const supabase = await createClient();
-  const { data, error } = await supabase.auth.verifyOtp({ phone: phone.data, token: token.data, type: "sms" });
-  if (error || !data.user) return { step: "otp", phone: phone.data, error: mapAuthError(error?.message) };
+  const { data, error } =
+    channel === "phone"
+      ? await supabase.auth.verifyOtp({ phone: id.value, token: token.data, type: "sms" })
+      : await supabase.auth.verifyOtp({ email: id.value, token: token.data, type: "email" });
+  if (error || !data.user) {
+    return { step: "verify", channel, identifier: id.value, error: mapAuthError(error?.message, error?.code, channel) };
+  }
 
   await redirectAfterLogin(data.user.id, safeNextPath(formData.get("next")));
-  return { step: "otp" };
+  return { step: "verify", channel };
 }
 
 async function redirectAfterLogin(userId: string, next: string): Promise<never> {

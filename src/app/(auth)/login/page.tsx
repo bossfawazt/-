@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { SetupNotice } from "@/components/feedback/setup-notice";
 import { Button } from "@/components/ui/button";
 import { LoginForm } from "@/features/auth/login-form";
+import { getAuthMethods } from "@/lib/auth/methods";
 import { devLogin } from "@/features/auth/actions";
 import { getCurrentProfile } from "@/lib/auth/session";
 import { isSupabaseConfigured } from "@/lib/env";
@@ -20,13 +21,15 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (profile) redirect(next || homePathForRole(profile.role));
 
   const configured = isSupabaseConfigured();
+  const methods = getAuthMethods();
+  const methodsText = methods.includes("phone") && methods.includes("email") ? "برقم جوالك أو بريدك" : methods[0] === "email" ? "ببريدك الإلكتروني" : "برقم جوالك";
   const devLoginEnabled = configured && isDevLoginEnabled();
 
   return (
     <div className="flex flex-col gap-8">
       <div>
         <h1 className="text-2xl font-bold sm:text-3xl">تسجيل الدخول</h1>
-        <p className="mt-2 text-muted-foreground">ادخل برقم جوالك لحفظ مشاريعك ومتابعة طلباتك. لا حاجة لكلمة مرور.</p>
+        <p className="mt-2 text-muted-foreground">ادخل {methodsText} لحفظ مشاريعك ومتابعة طلباتك. لا حاجة لكلمة مرور.</p>
       </div>
 
       {params.error === "inactive" ? (
@@ -36,7 +39,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       ) : null}
 
       {configured ? (
-        <LoginForm next={next} />
+        <LoginForm next={next} methods={methods} />
       ) : (
         <SetupNotice title="خدمة الدخول غير مفعلة بعد">
           يلزم ربط المشروع بـ Supabase وتفعيل الدخول برقم الجوال ومزود الرسائل. راجع قسم «إعداد Supabase» في README.

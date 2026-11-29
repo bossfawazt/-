@@ -38,7 +38,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <p className="eyebrow">{ROLE_LABELS[profile.role]}</p>
           <h1 className="mt-1 text-2xl font-bold sm:text-3xl">أهلاً {profile.fullName ?? ""}</h1>
           <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
-            {formatSaudiMobile(profile.phone)}
+            {profile.phone ? formatSaudiMobile(profile.phone) : profile.email}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

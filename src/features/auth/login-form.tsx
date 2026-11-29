@@ -1,25 +1,41 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
+import { Mail, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import type { AuthMethod } from "@/lib/auth/methods";
+import { cn } from "@/lib/utils";
 import { formatSaudiMobile } from "@/lib/validation/phone";
 import { authStep, type AuthFormState } from "./actions";
 
-export function LoginForm({ next }: { next: string }) {
-  const [state, action, pending] = useActionState<AuthFormState, FormData>(authStep, { step: "phone" });
+const METHOD_LABELS: Record<AuthMethod, { label: string; icon: typeof Mail }> = {
+  phone: { label: "رقم الجوال", icon: Smartphone },
+  email: { label: "البريد الإلكتروني", icon: Mail },
+};
 
-  if (state.step === "otp" && state.phone) {
+export function LoginForm({ next, methods }: { next: string; methods: AuthMethod[] }) {
+  const [state, action, pending] = useActionState<AuthFormState, FormData>(authStep, {
+    step: "request",
+    channel: methods[0],
+  });
+  const [selected, setSelected] = useState<AuthMethod>(methods[0]);
+  // بعد أي رد من الخادم نعرض القناة التي أرسلها
+  const channel = state.error || state.step === "verify" ? state.channel : selected;
+
+  if (state.step === "verify" && state.identifier) {
+    const shown = state.channel === "phone" ? formatSaudiMobile(state.identifier) : state.identifier;
     return (
-      <form action={action} className="flex flex-col gap-5" key="otp">
+      <form action={action} className="flex flex-col gap-5" key={`verify-${state.channel}`}>
         <input type="hidden" name="intent" value="verify" />
-        <input type="hidden" name="phone" value={state.phone} />
+        <input type="hidden" name="channel" value={state.channel} />
+        <input type="hidden" name="identifier" value={state.identifier} />
         <input type="hidden" name="next" value={next} />
         <p className="text-sm text-muted-foreground">
           {state.info ?? "أدخل رمز التحقق"}{" "}
           <span dir="ltr" className="font-medium text-foreground">
-            {formatSaudiMobile(state.phone)}
+            {shown}
           </span>
         </p>
         <Field id="token" label="رمز التحقق" error={state.error}>
@@ -27,11 +43,11 @@ export function LoginForm({ next }: { next: string }) {
             name="token"
             inputMode="numeric"
             autoComplete="one-time-code"
-            pattern="[0-9٠-٩]{6}"
-            maxLength={6}
+            pattern="[0-9٠-٩]{6,10}"
+            maxLength={10}
             dir="ltr"
             autoFocus
-            className="h-14 text-center text-2xl tracking-[0.5em]"
+            className="h-14 text-center text-2xl tracking-[0.4em]"
             required
           />
         </Field>
@@ -52,25 +68,69 @@ export function LoginForm({ next }: { next: string }) {
   }
 
   return (
-    <form action={action} className="flex flex-col gap-5" key="phone">
-      <input type="hidden" name="intent" value="request" />
-      <input type="hidden" name="next" value={next} />
-      <Field id="phone" label="رقم الجوال" hint="سنرسل لك رمز تحقق برسالة نصية" error={state.error}>
-        <Input
-          name="phone"
-          type="tel"
-          inputMode="tel"
-          autoComplete="tel"
-          placeholder="05XXXXXXXX"
-          dir="ltr"
-          defaultValue={state.rawPhone ?? (state.phone ? formatSaudiMobile(state.phone) : undefined)}
-          className="text-end text-lg"
-          required
-        />
-      </Field>
-      <Button type="submit" size="lg" loading={pending}>
-        إرسال رمز التحقق
-      </Button>
-    </form>
+    <div className="flex flex-col gap-5">
+      {methods.length > 1 ? (
+        <div role="tablist" aria-label="طريقة الدخول" className="grid grid-cols-2 gap-1 rounded-xl bg-secondary p-1">
+          {methods.map((m) => {
+            const Icon = METHOD_LABELS[m].icon;
+            const active = channel === m;
+            return (
+              <button
+                key={m}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setSelected(m)}
+                className={cn(
+                  "flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm font-medium text-muted-foreground transition-colors",
+                  active && "bg-card text-foreground shadow-sm",
+                )}
+              >
+                <Icon className="size-4" aria-hidden />
+                {METHOD_LABELS[m].label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <form action={action} className="flex flex-col gap-5" key={`request-${channel}`} noValidate>
+        <input type="hidden" name="intent" value="request" />
+        <input type="hidden" name="channel" value={channel} />
+        <input type="hidden" name="next" value={next} />
+        {channel === "phone" ? (
+          <Field id="identifier" label="رقم الجوال" hint="سنرسل لك رمز تحقق برسالة نصية" error={state.error}>
+            <Input
+              name="identifier"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              placeholder="05XXXXXXXX"
+              dir="ltr"
+              defaultValue={state.channel === "phone" ? state.raw : undefined}
+              className="text-end text-lg"
+              required
+            />
+          </Field>
+        ) : (
+          <Field id="identifier" label="البريد الإلكتروني" hint="سنرسل لك رمز تحقق على بريدك" error={state.error}>
+            <Input
+              name="identifier"
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              placeholder="name@example.com"
+              dir="ltr"
+              defaultValue={state.channel === "email" ? state.raw : undefined}
+              className="text-end text-lg"
+              required
+            />
+          </Field>
+        )}
+        <Button type="submit" size="lg" loading={pending}>
+          إرسال رمز التحقق
+        </Button>
+      </form>
+    </div>
   );
 }
