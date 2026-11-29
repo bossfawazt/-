@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { getAuthMethods, type AuthMethod } from "@/lib/auth/methods";
 import { postLoginPath } from "@/lib/auth/post-login";
+import { mapAuthError } from "./auth-errors";
 import { isSupabaseConfigured, publicEnv } from "@/lib/env";
 import { emailSchema, otpSchema, profileCompletionSchema, safeNextPath, saudiMobileSchema } from "@/lib/validation/schemas";
 import { fieldErrorsFrom, formValues, type FormValues } from "@/lib/forms";
@@ -26,22 +27,6 @@ export type AuthFormState = {
 
 const NOT_CONFIGURED = "خدمة الدخول غير مفعلة بعد: يلزم إعداد Supabase (راجع README).";
 
-function mapAuthError(message: string | undefined, code: string | undefined, channel: AuthChannel): string {
-  const m = `${message ?? ""} ${code ?? ""}`.toLowerCase();
-  if (m.includes("rate") || m.includes("security purposes")) return "محاولات كثيرة. انتظر قليلاً ثم أعد المحاولة.";
-  if (m.includes("expired") || m.includes("invalid")) return "رمز التحقق غير صحيح أو منتهي الصلاحية.";
-  if (m.includes("not_authorized") || m.includes("not authorized")) {
-    return "خدمة البريد الحالية ترسل لحسابات فريق الإدارة فقط. سيتاح الدخول بالبريد للجميع قريباً.";
-  }
-  if (m.includes("signup") && m.includes("disabled")) return "إنشاء الحسابات بهذه الطريقة غير متاح حالياً.";
-  if (channel === "phone" && (m.includes("sms") || m.includes("provider") || m.includes("phone"))) {
-    return "تعذر إرسال الرسالة. مزود الرسائل النصية غير مضبوط بعد أو الرقم غير مدعوم.";
-  }
-  if (channel === "email" && (m.includes("email") || m.includes("smtp") || m.includes("provider"))) {
-    return "تعذر إرسال البريد. خدمة البريد غير مضبوطة بعد أو العنوان غير مدعوم.";
-  }
-  return "حدث خطأ غير متوقع. حاول مرة أخرى.";
-}
 
 function readChannel(formData: FormData): AuthChannel | null {
   const channel = String(formData.get("channel") ?? "");
