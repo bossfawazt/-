@@ -269,6 +269,16 @@ export function CameraOverlay({ boxes, onClose, onCapture }: { boxes: Box[]; onC
           camera.updateProjectionMatrix();
         };
         resize();
+        // حجم بداية يملأ نحو 80% من عرض الشاشة (مهم للجوال بالوضع الطولي)
+        {
+          const modelSize = new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3());
+          const visibleH = 2 * Math.tan((camera.fov * Math.PI) / 360) * camera.position.length();
+          const visibleW = visibleH * camera.aspect;
+          const fit = Math.min(1, (0.8 * visibleW) / Math.max(modelSize.x, modelSize.z, 0.5));
+          ctrl.current.scale = fit;
+          setScale(Math.round(fit * 100));
+          apply();
+        }
         const ro = new ResizeObserver(resize);
         ro.observe(host);
         renderer.setAnimationLoop(() => renderer.render(scene, camera));

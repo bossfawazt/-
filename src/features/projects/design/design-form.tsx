@@ -48,7 +48,12 @@ export function DesignForm({ projectId, catalog, initial }: { projectId: string;
   const [message, setMessage] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const set = <K extends keyof DesignValues>(k: K, val: DesignValues[K]) => setV((p) => ({ ...p, [k]: val }));
+  const set = <K extends keyof DesignValues>(k: K, val: DesignValues[K]) => {
+    setV((p) => ({ ...p, [k]: val }));
+    // إخفاء خطأ الحقل فور تعديله
+    const errKey = k === "customColor" ? "colorOptionId" : k;
+    setErrors((e) => (e[errKey] ? Object.fromEntries(Object.entries(e).filter(([x]) => x !== errKey)) : e));
+  };
   const toggle = (k: "applianceIds" | "addonIds", id: string) =>
     set(k, v[k].includes(id) ? v[k].filter((x) => x !== id) : [...v[k], id]);
 
