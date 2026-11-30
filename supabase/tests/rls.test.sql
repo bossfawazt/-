@@ -261,4 +261,45 @@ do $$ begin
 exception when check_violation then raise notice 'ok: المنح يحمل معرّفاً واحداً فقط';
 end $$;
 
+-- لقطات الواقع المعزز
+begin;
+select pg_temp.act_as('11111111-1111-4111-8111-111111111111');
+insert into public.design_sessions (id, project_id, customer_id) values
+  ('dddddddd-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001', '11111111-1111-4111-8111-111111111111');
+commit;
+
+begin;
+select pg_temp.act_as('11111111-1111-4111-8111-111111111111');
+insert into storage.objects (bucket_id, name) values
+  ('generated-designs', '11111111-1111-4111-8111-111111111111/ar/aaaaaaaa-0000-4000-8000-000000000001/s1.png');
+insert into public.generated_designs (design_session_id, project_id, customer_id, provider, status, storage_path)
+  values ('dddddddd-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001',
+          '11111111-1111-4111-8111-111111111111', 'ar_snapshot', 'succeeded',
+          '11111111-1111-4111-8111-111111111111/ar/aaaaaaaa-0000-4000-8000-000000000001/s1.png');
+select pg_temp.assert(true, 'العميل يحفظ لقطة الواقع المعزز لمشروعه');
+do $$ begin
+  insert into public.generated_designs (design_session_id, project_id, customer_id, provider, status, storage_path)
+    values ('dddddddd-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000001',
+            '11111111-1111-4111-8111-111111111111', 'openai', 'succeeded', 'x');
+  raise exception 'فشل الاختبار: العميل سجّل ناتج ذكاء اصطناعي مزيفاً';
+exception when insufficient_privilege then raise notice 'ok: العميل لا يسجل نواتج ذكاء اصطناعي بنفسه';
+end $$;
+do $$ begin
+  insert into storage.objects (bucket_id, name) values
+    ('generated-designs', '11111111-1111-4111-8111-111111111111/ai/aaaaaaaa-0000-4000-8000-000000000001/x.png');
+  raise exception 'فشل الاختبار: رفع خارج مجلد اللقطات';
+exception when insufficient_privilege then raise notice 'ok: الرفع لحاوية التصاميم محصور في مجلد اللقطات';
+end $$;
+rollback;
+
+begin;
+select pg_temp.act_as('22222222-2222-4222-8222-222222222222');
+do $$ begin
+  insert into storage.objects (bucket_id, name) values
+    ('generated-designs', '22222222-2222-4222-8222-222222222222/ar/aaaaaaaa-0000-4000-8000-000000000001/x.png');
+  raise exception 'فشل الاختبار: رفع لقطة لمشروع عميل آخر';
+exception when insufficient_privilege then raise notice 'ok: لا لقطات لمشروع عميل آخر';
+end $$;
+rollback;
+
 select 'كل اختبارات RLS نجحت' as result;

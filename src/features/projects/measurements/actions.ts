@@ -62,7 +62,7 @@ export async function saveMeasurements(projectId: string, input: MeasurementsInp
 
   if (goNext) {
     if (project.current_step < 4) await supabase.from("projects").update({ current_step: 4 }).eq("id", projectId);
-    redirect(`/account/projects/${projectId}?saved=measurements`);
+    redirect(`/account/projects/${projectId}/design`);
   }
   return { ok: true };
 }

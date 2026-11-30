@@ -40,6 +40,10 @@ export function stepHref(projectId: string, step: number): string | null {
       return `${base}/photos`;
     case 3:
       return `${base}/measurements`;
+    case 4:
+      return `${base}/design`;
+    case 5:
+      return `${base}/visualize`;
     default:
       return null;
   }
